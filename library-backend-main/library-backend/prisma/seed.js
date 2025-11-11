@@ -1,16 +1,11 @@
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
-const fs = require("fs");
-const path = require("path");
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("🌱 Starting comprehensive database seed...");
   console.log(
     "ℹ️ Note: This seed uses UPSERT operations - it will update existing data or create new records."
-  );
-  console.log(
-    "ℹ️ Existing schedules, shifts, attendance, leaves, exchanges, and closures are preserved.\n"
   );
 
   // 1. Create 9 Administrators (one for each campus)
@@ -62,110 +57,31 @@ async function main() {
   const admin = admins.find((a) => a.campus === "PRETORIA") || admins[0];
 
   // 2. Create Locations
-  console.log("Creating/updating locations (only iCenter and Circular2)...");
+  console.log("Creating/updating locations (iCenter, Circular2, eMalahleni)...");
+  const locationsData = ["iCenter", "Circular2", "eMalahleni"];
+  const locationMap = {};
 
-  const existingICenter = await prisma.location.findFirst({ where: { name: "iCenter" } });
-  const existingCircular2 = await prisma.location.findFirst({ where: { name: "Circular2" } });
-
-  let iCenter;
-  if (existingICenter && existingICenter.location_id === 1) {
-    iCenter = await prisma.location.update({
-      where: { location_id: 1 },
-      data: { name: "iCenter" },
-    });
-  } else {
-    const id1Exists = await prisma.location.findUnique({ where: { location_id: 1 } });
-    if (!id1Exists) {
-      iCenter = await prisma.location.create({ data: { location_id: 1, name: "iCenter" } });
+  for (const locName of locationsData) {
+    const existing = await prisma.location.findFirst({ where: { name: locName } });
+    if (existing) {
+      locationMap[locName] = existing;
+      await prisma.location.update({ where: { location_id: existing.location_id }, data: { name: locName } });
     } else {
-      iCenter = await prisma.location.update({
-        where: { location_id: 1 },
-        data: { name: "iCenter" },
-      });
+      locationMap[locName] = await prisma.location.create({ data: { name: locName } });
     }
   }
 
-  let circular2;
-  if (existingCircular2 && existingCircular2.location_id === 2) {
-    circular2 = await prisma.location.update({
-      where: { location_id: 2 },
-      data: { name: "Circular2" },
-    });
-  } else {
-    const id2Exists = await prisma.location.findUnique({ where: { location_id: 2 } });
-    if (!id2Exists) {
-      circular2 = await prisma.location.create({ data: { location_id: 2, name: "Circular2" } });
-    } else {
-      circular2 = await prisma.location.update({
-        where: { location_id: 2 },
-        data: { name: "Circular2" },
-      });
-    }
-  }
-
-  iCenter = await prisma.location.findUnique({ where: { location_id: 1 } });
-  circular2 = await prisma.location.findUnique({ where: { location_id: 2 } });
-
-  const allLocations = await prisma.location.findMany();
-  const validLocationIds = [iCenter.location_id, circular2.location_id];
-  const validLocationNames = ["iCenter", "Circular2", "icenter", "circular2", "ICenter", "CIRCULAR2"];
-
-  const invalidLocations = allLocations.filter(
-    (loc) =>
-      !validLocationIds.includes(loc.location_id) &&
-      !validLocationNames.some((validName) => loc.name.toLowerCase() === validName.toLowerCase())
-  );
-
-  if (invalidLocations.length > 0) {
-    console.log(`🗑 Cleaning up ${invalidLocations.length} invalid location(s)...`);
-
-    for (const invalidLoc of invalidLocations) {
-      const studentsCount = await prisma.studentAssistant.count({ where: { location_id: invalidLoc.location_id } });
-      if (studentsCount > 0) {
-        await prisma.studentAssistant.updateMany({
-          where: { location_id: invalidLoc.location_id },
-          data: { location_id: iCenter.location_id },
-        });
-        console.log(`   ✅ Reassigned ${studentsCount} student(s) from ${invalidLoc.name} to iCenter`);
-      }
-
-      const schedulesCount = await prisma.schedule.count({ where: { loc_id: invalidLoc.location_id } });
-      if (schedulesCount > 0) {
-        await prisma.schedule.updateMany({
-          where: { loc_id: invalidLoc.location_id },
-          data: { loc_id: iCenter.location_id },
-        });
-        console.log(`   ✅ Reassigned ${schedulesCount} schedule(s) from ${invalidLoc.name} to iCenter`);
-      }
-
-      const closuresCount = await prisma.libraryClosure.count({ where: { loc_id: invalidLoc.location_id } });
-      if (closuresCount > 0) {
-        await prisma.libraryClosure.updateMany({
-          where: { loc_id: invalidLoc.location_id },
-          data: { loc_id: iCenter.location_id },
-        });
-        console.log(`   ✅ Reassigned ${closuresCount} closure(s) from ${invalidLoc.name} to iCenter`);
-      }
-
-      try {
-        await prisma.location.delete({ where: { location_id: invalidLoc.location_id } });
-        console.log(`   ✅ Deleted location: ${invalidLoc.name} (ID: ${invalidLoc.location_id})`);
-      } catch (error) {
-        console.log(`   ⚠️ Could not delete location ${invalidLoc.name}: ${error.message}`);
-      }
-    }
-  }
-
-  console.log(`✅ Locations created/updated: ${iCenter.name} (ID: ${iCenter.location_id}), ${circular2.name} (ID: ${circular2.location_id})`);
+  console.log("✅ Locations created/updated:", Object.values(locationMap).map(l => `${l.name} (ID: ${l.location_id})`).join(", "));
 
   // 3. Create Student Assistants
   console.log("Creating student assistants...");
   const studentAssistants = [];
   const studentsData = [
-    { name: "John Doe", email: "123456789@tut4life.ac.za", password: "student123", phone: "0123456789", location_id: iCenter.location_id },
-    { name: "Jane Smith", email: "234567890@tut4life.ac.za", password: "student123", phone: "0234567890", location_id: iCenter.location_id },
-    { name: "Bob Johnson", email: "345678901@tut4life.ac.za", password: "student123", phone: "0345678901", location_id: iCenter.location_id },
-    { name: "Alice Williams", email: "456789012@tut4life.ac.za", password: "student123", phone: "0456789012", location_id: circular2.location_id },
+    { name: "John Doe", email: "123456789@tut4life.ac.za", password: "student123", phone: "0123456789", location_id: locationMap["iCenter"].location_id },
+    { name: "Jane Smith", email: "234567890@tut4life.ac.za", password: "student123", phone: "0234567890", location_id: locationMap["iCenter"].location_id },
+    { name: "Bob Johnson", email: "345678901@tut4life.ac.za", password: "student123", phone: "0345678901", location_id: locationMap["iCenter"].location_id },
+    { name: "Alice Williams", email: "456789012@tut4life.ac.za", password: "student123", phone: "0456789012", location_id: locationMap["Circular2"].location_id },
+    { name: "Sipho Nkosi", email: "sipho.nkosi@tut4life.ac.za", password: "student123", phone: "0678901234", location_id: locationMap["eMalahleni"].location_id },
   ];
 
   for (const studentData of studentsData) {
@@ -198,6 +114,35 @@ async function main() {
 
     studentAssistants.push(student);
     console.log(`✅ Student created: ${student.name} (ID: ${student.stud_Assistance_id})`);
+  }
+
+  // 4. Add mock leave request for Sipho Nkosi
+  const emalahleniStudent = studentAssistants.find(s => s.name === "Sipho Nkosi");
+  if (emalahleniStudent) {
+    const startDate = new Date();
+    const endDate = new Date();
+    endDate.setDate(startDate.getDate() + 2); // 2-day leave
+
+    await prisma.leave.upsert({
+      where: { leave_id: 1000 },
+      update: {
+        student_assistant_id: emalahleniStudent.stud_Assistance_id,
+        startDate,
+        endDate,
+        reason: "Personal leave for family matters",
+        status: "PENDING",
+      },
+      create: {
+        leave_id: 1000,
+        student_assistant_id: emalahleniStudent.stud_Assistance_id,
+        startDate,
+        endDate,
+        reason: "Personal leave for family matters",
+        status: "PENDING",
+      },
+    });
+
+    console.log(`✅ Mock leave request created for ${emalahleniStudent.name}`);
   }
 
   console.log("🎉 Seeding completed successfully!");
