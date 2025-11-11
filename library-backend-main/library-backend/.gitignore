@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Generated files
+/src/generated/prisma
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Prisma
+prisma/migrations/.prisma/
+
+# Frontend specific
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Backend specific
+library-backend/node_modules/
+library-backend/dist/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Documentation
+
+APPLICATION_OVERVIEW.md
+EMAIL_CONFIGURATION_REQUIRED.md
+

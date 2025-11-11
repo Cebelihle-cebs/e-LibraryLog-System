@@ -1,0 +1,42 @@
+{
+  "name": "library-backend",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "start": "nodemon src/server.js",
+    "dev": "nodemon --watch src --exec node src/server.js",
+    "seed": "npx prisma db seed",
+    "clear-db": "node prisma/clear-database.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iceptutemalahleni/library-backend.git"
+  },
+  "author": "KGOBE,MJOJELI,MTSHWENI,MAYISELA",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/iceptutemalahleni/library-backend/issues"
+  },
+  "homepage": "https://github.com/iceptutemalahleni/library-backend#readme",
+  "keywords": [],
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.0",
+    "multer": "^2.0.2",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.8",
+    "nodemon": "^3.1.10",
+    "resend": "^6.4.1"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}

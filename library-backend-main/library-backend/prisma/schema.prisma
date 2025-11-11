@@ -1,0 +1,277 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model user {
+  user_id       Int               @id @default(autoincrement())
+  email         String            @unique
+  password      String
+  role          UserRole
+  administrator administrator?
+  studentAssistant studentAssistant?
+  created_Date  DateTime          @default(now())
+  updated_Date  DateTime          @updatedAt
+
+  @@index([email])
+  @@index([role])
+}
+
+enum UserRole {
+  ADMIN
+  STUDENT_ASSISTANT
+}
+
+enum Campus {
+  ARCADIA
+  ARTS
+  GA_RANKUWA
+  POLOKWANE
+  PRETORIA
+  SOSHANGUVE_NORTH
+  SOSHANGUVE_SOUTH
+  MBOMBELA
+  EMALAHLENI
+}
+
+model studentAssistant {
+  stud_Assistance_id Int             @id @default(autoincrement())
+  user               user            @relation(fields: [user_id], references: [user_id])
+  user_id            Int             @unique
+  administrator      administrator   @relation(fields: [createdBy], references: [admin_id])
+  createdBy          Int // Id of the admin
+  location           location        @relation(fields: [location_id], references: [location_id])
+  location_id        Int // location ID
+  name               String
+  phone              String
+  campus             Campus          // Campus assignment from admin
+  schedule_type      ScheduleType    @default(WEEKDAY) // WEEKDAY (4h), WEEKDAY_6_HOURS (6h), or TWO_DAYS_SATURDAY
+  timetable_file_content Bytes?      // Class timetable file content
+  timetable_file_name    String?     // Class timetable file name
+  timetable_file_type    String?     // Class timetable file MIME type
+  leaveRequests      leaveRequest[]
+  attendances        attendance[]
+  shifts             shift[]
+  schedules          schedule[]
+  requestedExchanges shiftExchange[] @relation("Requester")
+  acceptedExchanges  shiftExchange[] @relation("Accepter")
+  reportedClosures   libraryClosure[]
+  status             Status          @default(ACTIVE)
+  created_Date       DateTime        @default(now())
+  updated_Date       DateTime        @updatedAt
+
+  @@index([location_id])
+  @@index([user_id])
+  @@index([status])
+  @@index([createdBy])
+  @@index([schedule_type])
+  @@index([campus])
+}
+
+enum ScheduleType {
+  WEEKDAY // Monday to Friday (4 hours per day)
+  WEEKDAY_6_HOURS // Monday to Friday (6 hours per day)
+  TWO_DAYS_SATURDAY // Two days on Saturday (as per original requirement)
+}
+
+enum Status {
+  ACTIVE
+  DEACTIVATED
+}
+
+model administrator {
+  admin_id          Int                @id @default(autoincrement())
+  user              user                @relation(fields: [user_id], references: [user_id])
+  user_id           Int                 @unique
+  name              String
+  campus            Campus              // Campus assignment
+  studentAssistants studentAssistant[]
+  shiftExchanges    shiftExchange[]
+  schedules         schedule[]
+  leaveRequests     leaveRequest[]
+  libraryClosures   libraryClosure[]
+  created_Date      DateTime           @default(now())
+  updated_Date       DateTime           @default(now()) @updatedAt
+
+  @@index([user_id])
+  @@index([campus])
+}
+
+model leaveRequest {
+  leave_id           Int              @id @default(autoincrement())
+  studentAssistant   studentAssistant @relation(fields: [studAssi_id], references: [stud_Assistance_id])
+  studAssi_id        Int // Student Assistant ID
+  leave_type         Leave_Type
+  day_off            Boolean          @default(false) // New field for day off requests
+  administrator      administrator?   @relation(fields: [reviewed_by], references: [admin_id])
+  reviewed_by        Int? // Admin ID (optional, will be set when admin reviews)
+  reason             String
+  start_Date         DateTime
+  end_date           DateTime
+  isGranted          IsGranted        @default(PENDING)
+  reviewed_at        DateTime?
+  proof_url          String?
+  proof_file_content Bytes?
+  proof_file_type    String?
+  proof_file_name    String?
+
+  @@index([studAssi_id])
+  @@index([isGranted])
+  @@index([start_Date, end_date])
+}
+
+enum IsGranted {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum Leave_Type {
+  SICK
+  MATERNITY_LEAVE
+  FAMILY_RESPONSIBILITY
+  DAY_OFF
+}
+
+model attendance {
+  attendance_id     Int               @id @default(autoincrement())
+  studentAssistant  studentAssistant  @relation(fields: [studAssi_id], references: [stud_Assistance_id])
+  studAssi_id       Int // Student Assistant ID
+  shift             shift?            @relation(fields: [shiftFK_id], references: [shift_id])
+  shiftFK_id        Int?              @unique // shift ID (optional if clock in/out happens at location)
+  location          location          @relation(fields: [location_id], references: [location_id])
+  location_id       Int // Location where they clocked in/out
+  work_date         DateTime
+  check_in_time     DateTime?
+  check_out_time    DateTime?
+  hours_worked      Decimal?          @db.Decimal(5, 2)
+  attendance_Status Attendance_Status @default(ACTIVE)
+
+  @@index([studAssi_id])
+  @@index([work_date])
+  @@index([location_id])
+}
+
+enum Attendance_Status {
+  ACTIVE
+  DEACTIVATED
+}
+
+model shift {
+  shift_id         Int              @id @default(autoincrement())
+  attendance       attendance?
+  studentAssistant studentAssistant? @relation(fields: [studAssi_id], references: [stud_Assistance_id])
+  studAssi_id      Int? // Student Assistant ID (can be null if exchanged)
+  exchanged_studAssi_id Int? // New student assistant if exchanged
+  schedule         schedule         @relation(fields: [sched_id], references: [schedule_id])
+  sched_id         Int // schedule ID
+  shiftExchanges   shiftExchange[] @relation("RequestedShift")
+  returnExchanges  shiftExchange[] @relation("ReturnShift")
+  shift_date       DateTime
+  start_time       DateTime
+  end_time         DateTime
+  shift_Status     Shift_Status     @default(ACTIVE)
+  is_holiday       Boolean          @default(false)
+  is_library_closure Boolean        @default(false)
+  updated_Date     DateTime         @updatedAt
+
+  @@index([studAssi_id, shift_date])
+  @@index([shift_date])
+  @@index([sched_id])
+}
+
+enum Shift_Status {
+  ACTIVE
+  DEACTIVATED
+}
+
+model shiftExchange {
+  exchange_id           Int                   @id @default(autoincrement())
+  shifts                shift                 @relation("RequestedShift", fields: [shiftFK_id], references: [shift_id])
+  shiftFK_id            Int // shift ID (the shift requester wants to exchange)
+  return_shift           shift?                @relation("ReturnShift", fields: [return_shift_id], references: [shift_id])
+  return_shift_id       Int? // shift ID (the shift accepter gives back to requester)
+  requester             studentAssistant      @relation("Requester", fields: [requester_id], references: [stud_Assistance_id])
+  requester_id          Int
+  accepter              studentAssistant?     @relation("Accepter", fields: [accepter_id], references: [stud_Assistance_id])
+  accepter_id           Int?
+  specific_assistant_id Int? // If request is sent to specific person
+  reason                String?
+  administrator         administrator?        @relation(fields: [reviewed_by], references: [admin_id])
+  reviewed_by           Int? // reviewed_by - admin ID
+  shift_Exchange_status Shift_Exchange_Status @default(PENDING)
+  notification_sent       Boolean               @default(false)
+  created_Date          DateTime              @default(now())
+
+  @@index([requester_id])
+  @@index([accepter_id])
+  @@index([specific_assistant_id])
+  @@index([shift_Exchange_status])
+  @@index([return_shift_id])
+}
+
+enum Shift_Exchange_Status {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model location {
+  location_id        Int                @id @default(autoincrement())
+  name               String
+  studentAssistances studentAssistant[]
+  schedules          schedule[]
+  libraryClosures    libraryClosure[]
+  attendances        attendance[]
+}
+
+model schedule {
+  schedule_id   Int           @id @default(autoincrement())
+  administrator administrator @relation(fields: [reviewed_by], references: [admin_id])
+  reviewed_by   Int // admin ID
+  location      location      @relation(fields: [loc_id], references: [location_id])
+  loc_id        Int // location ID
+  studentAssistant studentAssistant @relation(fields: [studAssi_id], references: [stud_Assistance_id])
+  studAssi_id   Int // Student Assistant ID - each schedule is for a specific student
+  shifts        shift[]
+  month_start   DateTime
+  month_end     DateTime
+  is_generated  Boolean       @default(false)
+  created_Date  DateTime      @default(now())
+
+  @@index([loc_id])
+  @@index([studAssi_id])
+  @@index([month_start, month_end])
+}
+
+model libraryClosure {
+  closure_id    Int           @id @default(autoincrement())
+  administrator administrator? @relation(fields: [reviewed_by], references: [admin_id])
+  reviewed_by   Int? // admin ID (can be null if reported by student)
+  reported_by_student studentAssistant? @relation(fields: [reported_by_student_id], references: [stud_Assistance_id])
+  reported_by_student_id Int? // Student assistant who reported it
+  location      location      @relation(fields: [loc_id], references: [location_id])
+  loc_id        Int // location ID
+  closure_date  DateTime
+  reason        String
+  closure_type  ClosureType   @default(MAINTENANCE)
+  created_Date  DateTime      @default(now())
+
+  @@index([loc_id])
+  @@index([closure_date])
+  @@index([reported_by_student_id])
+}
+
+enum ClosureType {
+  MAINTENANCE
+  INSTITUTIONAL_STRIKE
+  FULL_CLOSURE
+  OTHER
+}
